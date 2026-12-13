@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>KPP Fast-Pass: Astana BIL EduPage QR</title>
+  <script src="https://unpkg.com"></script>
+  <style>
+    body { font-family: system-ui, sans-serif; background: #f0f4f8; color: #1a202c; max-width: 980px; margin: 20px auto; padding: 0 15px; }
+    h1 { text-align: center; color: #1a365d; margin-bottom: 5px; }
+    .subtitle { text-align: center; color: #4a5568; margin-bottom: 20px; font-size: 0.95rem; }
+    .banner { padding: 18px; border-radius: 10px; text-align: center; font-weight: bold; font-size: 1.2rem; background: #cbd5e0; margin-bottom: 20px; transition: 0.2s; }
+    .GREEN { background: #c6f6d5; color: #22543d; border: 3px solid #38a169; }
+    .YELLOW { background: #fefcbf; color: #744210; border: 3px solid #d69e2e; }
+    .RED { background: #fed7d7; color: #742a2a; border: 3px solid #e53e3e; }
+    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+    .card { background: white; padding: 20px; border-radius: 12px; box-shadow: 0 4px 10px rgba(0,0,0,0.06); }
+    h2 { margin-top: 0; font-size: 1.15rem; border-bottom: 2px solid #edf2f7; padding-bottom: 8px; }
+    input { width: 100%; padding: 10px; margin: 8px 0; box-sizing: border-box; border: 1px solid #cbd5e0; border-radius: 6px; }
+    button { width: 100%; padding: 11px; border: none; border-radius: 6px; font-weight: bold; cursor: pointer; margin-top: 6px; font-size: 0.95rem; }
+    .btn-blue { background: #2b6cb0; color: white; }
+    .btn-green { background: #2f855a; color: white; }
+    .btn-gray { background: #4a5568; color: white; }
+    #qrBox { text-align: center; margin-top: 15px; }
+    #qrBox img { border: 2px solid #e2e8f0; border-radius: 8px; padding: 6px; background: white; }
+    table { width: 100%; border-collapse: collapse; margin-top: 10px; }
+    th, td { text-align: left; padding: 8px; border-bottom: 1px solid #edf2f7; }
+    .badge-late { background: #fefcbf; color: #744210; padding: 2px 6px; border-radius: 4px; font-size: 0.8rem; font-weight: bold; }
+    .badge-ok { background: #c6f6d5; color: #22543d; padding: 2px 6px; border-radius: 4px; font-size: 0.8rem; font-weight: bold; }
+  </style>
+</head>
+<body>
+
+  <h1>🏫 Astana BIL — KPP Fast-Pass QR System</h1>
+  <div class="subtitle">Replaces 3–5s Face ID lag with ~0.2s EduPage-verified QR scanning</div>
+
+  <div id="gateBanner" class="banner">TURNSTILE READY — Show QR to Camera</div>
+
+  <div class="grid">
+    <!-- Left Card: Student EduPage Login -->
+    <div class="card">
+      <h2>1. Student Home Setup (EduPage Check)</h2>
+      <p style="font-size:0.85rem; color:#4a5568;">Logs into <b>astanaboysbil.edupage.org</b> to verify you are a real student, then generates your personal QR image.</p>
+      <input type="text" id="epUser" placeholder="EduPage Login (astanaboysbil)">
+      <input type="password" id="epPass" placeholder="EduPage Password">
+      <button class="btn-blue" onclick="generateQR()">Verify EduPage & Get QR Pass</button>
+
+      <div id="qrBox"></div>
+    </div>
+
+    <!-- Right Card: KPP Turnstile Scanner -->
+    <div class="card">
+      <h2>2. KPP Turnstile Camera Scanner</h2>
+      <label style="font-size:0.9rem; display:block; margin-bottom:8px;">
+        <input type="checkbox" id="lateMode" style="width:auto;"> Mark scans as <b>Late Arrival</b> (After 08:30)
+      </label>
+
+      <!-- Live Webcam QR Reader -->
+      <div id="reader" style="width: 100%; border-radius: 8px; overflow: hidden;"></div>
+
+      <hr style="margin: 14px 0; border: 0; border-top: 1px solid #edf2f7;">
+      <input type="text" id="manualCode" placeholder="Or type code manually (Demo: BIL-101-8492)">
+      <button class="btn-green" onclick="submitScan(document.getElementById('manualCode').value)">Test Manual Scan</button>
+    </div>
+
+    <!-- Bottom Card: Guard Security Log -->
+    <div class="card" style="grid-column: span 2;">
+      <h2>3. Guard Live Entry Log</h2>
+      <table>
+        <thead>
+          <tr><th>Student Name</th><th>Pass ID</th><th>Time</th><th>Status</th></tr>
+        </thead>
+        <tbody id="logTable"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <script>
+    let lastScanned = "";
+    let scanCooldown = false;
+
+    async function generateQR() {
+      const username = document.getElementById("epUser").value;
+      const password = document.getElementById("epPass").value;
+      const qrBox = document.getElementById("qrBox");
+      qrBox.innerHTML = "Checking astanaboysbil.edupage.org...";
+
+      const res = await fetch("/api/register", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ username, password })
+      });
+      const data = await res.json();
+
+      if (data.success) {
+        qrBox.innerHTML = `
+          <div style="color:#22543d; font-weight:bold; margin-bottom:6px;">Verified: ${data.name}</div>
+          <img src="data:image/png;base64,${data.qr_image}" alt="QR Pass"><br>
+          <div style="font-family:monospace; margin-top:4px;">Code: ${data.pass_code}</div>
+          <a href="data:image/png;base64,${data.qr_image}" download="${data.pass_code}.png">
+            <button class="btn-gray" style="margin-top:8px;">Download QR Image to Phone</button>
+          </a>
+        `;
+      } else {
+        qrBox.innerHTML = `<div style="color:#c53030; font-weight:bold;">${data.error}</div>`;
+      }
+    }
+
+    async function submitScan(code) {
+      if (!code || scanCooldown) return;
+      scanCooldown = true;
+      setTimeout(() => { scanCooldown = false; }, 2000); // 2s pause so same QR doesn't double-trigger
+
+      const isLate = document.getElementById("lateMode").checked;
+      const res = await fetch("/api/scan", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ code, is_late: isLate })
+      });
+      const data = await res.json();
+
+      const banner = document.getElementById("gateBanner");
+      banner.textContent = data.message;
+      banner.className = "banner " + data.status;
+      refreshReport();
+    }
+
+    async function refreshReport() {
+      const res = await fetch("/api/report");
+      const data = await res.json();
+      const tbody = document.getElementById("logTable");
+      tbody.innerHTML = data.entered.map(row => `
+        <tr>
+          <td>${row.name}</td>
+          <td><code>${row.code}</code></td>
+          <td>${row.time}</td>
+          <td>${row.late ? '<span class="badge-late">LATE</span>' : '<span class="badge-ok">ON TIME</span>'}</td>
+        </tr>
+      `).join("");
+    }
+
+    // Start Webcam QR Scanner
+    const html5QrCode = new Html5Qrcode("reader");
+    html5QrCode.start(
+      { facingMode: "environment" },
+      { fps: 10, qrbox: { width: 220, height: 220 } },
+      (decodedText) => { submitScan(decodedText); }
+    ).catch(err => {
+      document.getElementById("reader").innerHTML = "<p style='color:#718096; font-size:0.85rem;'>Webcam not detected — use manual scan box below.</p>";
+    });
+
+    refreshReport();
+  </script>
+</body>
+</html>
