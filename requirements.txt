@@ -1,0 +1,4 @@
+flask
+gunicorn
+edupage-api
+qrcode[pil]
